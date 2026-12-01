@@ -50,7 +50,7 @@ public final class ActionReceiver extends BroadcastReceiver {
             case ACTION_RUN_SCHEDULE:
                 long id = Scheduler.idFrom(intent);
                 if (id >= 0) {
-                    car.runSchedule(id);
+                    car.runSchedule(id, intent.getLongExtra(Scheduler.EXTRA_DUE_AT, 0L));
                 }
                 break;
             default:

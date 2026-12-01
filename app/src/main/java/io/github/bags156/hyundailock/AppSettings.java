@@ -52,6 +52,7 @@ final class AppSettings {
     private static final String WEATHER_PLACE = "weather_place";
     private static final String WEATHER_TEMP = "weather_temp";
     private static final String WEATHER_AT = "weather_at";
+    private static final String SCHEDULE_HANDLED = "schedule_handled_";
 
     private final SharedPreferences prefs;
 
@@ -274,7 +275,17 @@ final class AppSettings {
         prefs.edit().putString(SCHEDULES, Schedule.toJson(list)).commit();
     }
 
+    /** The latest start time already handled for a schedule, so it never runs twice. */
+    long scheduleHandled(long id) {
+        return prefs.getLong(SCHEDULE_HANDLED + id, 0L);
+    }
+
+    void setScheduleHandled(long id, long dueAt) {
+        prefs.edit().putLong(SCHEDULE_HANDLED + id, dueAt).commit();
+    }
+
     synchronized void removeSchedule(long id) {
+        prefs.edit().remove(SCHEDULE_HANDLED + id).apply();
         List<Schedule> list = new ArrayList<>();
         for (Schedule existing : schedules()) {
             if (existing.id != id) {

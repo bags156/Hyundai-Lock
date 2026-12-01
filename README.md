@@ -19,11 +19,17 @@ A schedule starts the car's climate at a time of day on chosen days. It can run 
 - **Cold morning** preset: weekdays at 7:30 AM, if it's below 35°F, warm to 74°F with front defrost and heated features for 10 minutes.
 - **Hot afternoon** preset: weekdays at 4:45 PM, if it's above 85°F, cool to 64°F for 10 minutes.
 
-Both presets can be edited, and you can add custom schedules. The outside temperature comes from [Open-Meteo](https://open-meteo.com), which is free and needs no account or API key. You set a ZIP code or city once. The app sends Open-Meteo only that place's coordinates and never uses your phone's location.
+Both presets can be edited, and you can add custom schedules. You set a ZIP code or city once, and the app never uses your phone's location. At the set time, it gets the outside temperature for that place from the first source that answers:
 
-Every run sends a notification. A start looks like "Warm-up at 7:30 AM: climate started, 28°F outside". A skip, on a quieter channel, looks like "52°F outside, not below 35°F". If the weather can't be fetched, a temperature-based schedule doesn't start the car.
+1. [Open-Meteo](https://open-meteo.com), free with no account or key. It's tried 3 times over about 30 seconds.
+2. The [National Weather Service](https://www.weather.gov/documentation/services-web-api), which gives the latest reading from the nearest weather station, usually an airport. It's tried twice.
+3. A reading the app fetched in the last hour.
 
-Schedules use exact alarms, so they fire on the minute. They're re-armed after a reboot, an app update, or a clock or time-zone change. Hyundai only remote-starts a car that's off and locked with the hood closed, for at most 10 minutes.
+Only that place's coordinates are sent to these services.
+
+Every run sends a notification. A start looks like "Warm-up at 7:30 AM: climate started, 28°F outside". A skip, on a quieter channel, looks like "52°F outside, not below 35°F". If no source answers, a temperature-based schedule doesn't start the car, and the notification says what each source reported.
+
+Schedules use exact alarms. If the phone delivers one early (OxygenOS sometimes does, by a minute or two), the app waits until the set time. Each start is recorded once it's handled, so a schedule never runs twice for the same time. They're re-armed after a reboot, an app update, or a clock or time-zone change. Hyundai only remote-starts a car that's off and locked with the hood closed, for at most 10 minutes.
 
 ## Auto-lock
 
@@ -67,7 +73,7 @@ To publish a release, change `version.txt` (e.g. `0.1.1`) and push to `main`. `.
 
 - Your MyHyundai email is stored in the app's private storage. Your password and PIN are encrypted there with an AES key held in the Android keystore. The access token is kept in memory only.
 - Backups and device-to-device transfer are disabled for the app's data. Signing out deletes the login and the key.
-- The only network destinations are `api.telematics.hyundaiusa.com` (Hyundai), and `api.open-meteo.com` / `geocoding-api.open-meteo.com` for schedule temperatures and the location search.
+- The only network destinations are `api.telematics.hyundaiusa.com` (Hyundai); `api.open-meteo.com` and `geocoding-api.open-meteo.com` for schedule temperatures and the location search; and `api.weather.gov` as the backup temperature source.
 
 ## Build
 

@@ -22,6 +22,7 @@ final class Scheduler {
     }
 
     private static final String SCHEME = "hyundailock";
+    static final String EXTRA_DUE_AT = "due_at";
 
     static void rescheduleAll(Context context) {
         AppSettings settings = new AppSettings(context);
@@ -32,14 +33,15 @@ final class Scheduler {
         long now = System.currentTimeMillis();
         boolean ready = settings.ready();
         for (Schedule schedule : settings.schedules()) {
-            PendingIntent intent = pending(context, schedule.id);
-            alarms.cancel(intent);
+            alarms.cancel(pending(context, schedule.id, 0));
             if (!ready || !schedule.enabled) {
                 continue;
             }
-            long next = schedule.nextRun(now, TimeZone.getDefault());
+            // Never re-arm a start that has already been handled (or is waiting to run).
+            long from = Math.max(now, settings.scheduleHandled(schedule.id));
+            long next = schedule.nextRun(from, TimeZone.getDefault());
             if (next > 0) {
-                set(alarms, next, intent);
+                set(alarms, next, pending(context, schedule.id, next));
             }
         }
     }
@@ -47,7 +49,7 @@ final class Scheduler {
     static void cancel(Context context, long id) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         if (alarms != null) {
-            alarms.cancel(pending(context, id));
+            alarms.cancel(pending(context, id, 0));
         }
     }
 
@@ -88,11 +90,12 @@ final class Scheduler {
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent);
     }
 
-    private static PendingIntent pending(Context context, long id) {
-        // The data URI makes each schedule's alarm distinct.
+    /** The data URI makes each schedule's alarm distinct; the extra says which start it's for. */
+    private static PendingIntent pending(Context context, long id, long dueAt) {
         Intent intent = new Intent(context, ActionReceiver.class)
                 .setAction(ActionReceiver.ACTION_RUN_SCHEDULE)
-                .setData(Uri.parse(SCHEME + "://schedule/" + id));
+                .setData(Uri.parse(SCHEME + "://schedule/" + id))
+                .putExtra(EXTRA_DUE_AT, dueAt);
         return PendingIntent.getBroadcast(context, 0, intent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

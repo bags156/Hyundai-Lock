@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Talks to Hyundai's Bluelink server, and to Open-Meteo for schedule temperatures. -->
+    <!-- Talks to Hyundai's Bluelink server, and to Open-Meteo / the National Weather Service for schedule temperatures. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keeps the phone awake through an auto-lock countdown and while a command runs. -->

@@ -903,7 +903,8 @@ public final class MainActivity extends Activity implements CarControl.Listener 
         card.addView(custom, customParams);
         TextView hint = ui.text(13, ui.textSecondary);
         hint.setText("Hyundai only remote-starts a locked car that's turned off, for up to 10 "
-                + "minutes. The temperature comes from Open-Meteo for the location above.");
+                + "minutes. The temperature comes from Open-Meteo for the location above, with the "
+                + "National Weather Service as a backup.");
         hint.setPadding(0, ui.dp(4), 0, 0);
         card.addView(hint);
     }

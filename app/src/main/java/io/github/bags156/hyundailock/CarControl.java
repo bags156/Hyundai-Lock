@@ -14,6 +14,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -25,6 +26,8 @@ import io.github.bags156.hyundailock.core.ActionState;
 import io.github.bags156.hyundailock.core.AutoLockGate;
 import io.github.bags156.hyundailock.core.ClimateOptions;
 import io.github.bags156.hyundailock.core.Schedule;
+import io.github.bags156.hyundailock.core.ScheduleTiming;
+import io.github.bags156.hyundailock.core.TempLookup;
 import io.github.bags156.hyundailock.core.Weather;
 import io.github.bags156.hyundailock.core.Delays;
 import io.github.bags156.hyundailock.core.Vehicle;
@@ -76,6 +79,8 @@ final class CarControl {
     private static final long AUTO_RETRY_DELAY_MS = 30_000;
     private static final long BACKUP_ALARM_SLACK_MS = 60_000;
     private static final long COMMAND_WAKE_MS = 3 * 60_000;
+    /** Weather retries and fallbacks can take a couple of minutes. */
+    private static final long SCHEDULE_WAKE_MS = 5 * 60_000;
 
     private static CarControl instance;
 
@@ -98,6 +103,8 @@ final class CarControl {
     private final PowerManager.WakeLock commandWake;
     /** Held from a failed automatic lock until its retry finishes. */
     private final PowerManager.WakeLock retryWake;
+    /** Held from a schedule's alarm through any early wait and the weather check. */
+    private final PowerManager.WakeLock scheduleWake;
 
     private ScheduledFuture<?> pendingLock; // guarded by this
     private volatile String busy;
@@ -115,6 +122,8 @@ final class CarControl {
         commandWake.setReferenceCounted(false);
         retryWake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyundaiLock:retry");
         retryWake.setReferenceCounted(false);
+        scheduleWake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyundaiLock:schedule");
+        scheduleWake.setReferenceCounted(false);
     }
 
     // ---- state for the screen ----
@@ -452,48 +461,90 @@ final class CarControl {
 
     // ---- schedules and weather ----
 
-    /** Called by a schedule's alarm. Re-arms the next start first, then checks and runs. */
-    void runSchedule(long id) {
-        commandWake.acquire(COMMAND_WAKE_MS);
-        worker.execute(() -> {
-            boolean handedOff = false;
-            try {
-                Scheduler.rescheduleAll(app);
-                Schedule schedule = settings.schedule(id);
-                if (schedule == null || !schedule.enabled || !settings.ready()) {
-                    return;
-                }
-                String title = schedule.kindLabel() + " at " + clock(schedule.hour, schedule.minute);
-                Double outside = null;
-                if (schedule.needsWeather()) {
-                    Weather.Place place = settings.weatherPlace();
-                    if (place == null) {
-                        skipSchedule(title, "no weather location is set");
-                        return;
-                    }
-                    try {
-                        outside = WeatherClient.currentTemp(place);
-                        settings.saveWeather(outside, System.currentTimeMillis());
-                    } catch (Exception e) {
-                        settings.addLog("Schedule: weather check failed (" + describe(e) + ")");
-                    }
-                }
-                Schedule.Check check = schedule.check(outside);
-                if (!check.run) {
-                    skipSchedule(title, check.reason);
-                    return;
-                }
-                settings.addLog("Schedule: " + title + " starting, " + check.reason);
-                handedOff = true;
-                execute(new Job(Command.CLIMATE_START, Source.SCHEDULE, 0, schedule.climate, title,
-                        check.reason));
-            } finally {
-                if (!handedOff && commandWake.isHeld()) {
-                    commandWake.release();
-                }
-                changed();
+    /**
+     * Called by a schedule's alarm. {@code dueAt} is the start it was set for (0 from alarms set
+     * by v0.2.0). Early deliveries wait for the set time; repeat deliveries are ignored.
+     */
+    void runSchedule(long id, long dueAt) {
+        Schedule schedule = settings.schedule(id);
+        long now = System.currentTimeMillis();
+        if (dueAt <= 0 && schedule != null) {
+            long near = schedule.nextRun(now - ScheduleTiming.EARLY_LIMIT_MS, TimeZone.getDefault());
+            if (near > 0 && Math.abs(near - now) <= ScheduleTiming.EARLY_LIMIT_MS) {
+                dueAt = near;
             }
-        });
+        }
+        ScheduleTiming.Decision decision = ScheduleTiming.decide(now, dueAt, settings.scheduleHandled(id));
+        if (decision.action == ScheduleTiming.Action.DUPLICATE
+                || decision.action == ScheduleTiming.Action.REARM) {
+            Scheduler.rescheduleAll(app);
+            return;
+        }
+        // Mark it handled before waiting, then arm the following start.
+        settings.setScheduleHandled(id, dueAt > 0 ? dueAt : now);
+        Scheduler.rescheduleAll(app);
+        scheduleWake.acquire(decision.waitMs + SCHEDULE_WAKE_MS);
+        worker.schedule(() -> weatherWorker.execute(() -> prepareSchedule(id)), decision.waitMs,
+                TimeUnit.MILLISECONDS);
+    }
+
+    /** Checks the weather (off the command thread, since retries take time), then starts. */
+    private void prepareSchedule(long id) {
+        boolean handedOff = false;
+        try {
+            Schedule schedule = settings.schedule(id);
+            if (schedule == null || !schedule.enabled || !settings.ready()) {
+                return;
+            }
+            String title = schedule.kindLabel() + " at " + clock(schedule.hour, schedule.minute);
+            Double outside = null;
+            String source = null;
+            String problem = null;
+            if (schedule.needsWeather()) {
+                Weather.Place place = settings.weatherPlace();
+                if (place == null) {
+                    skipSchedule(title, "no weather location is set");
+                    return;
+                }
+                TempLookup.Result result = WeatherClient.lookupForSchedule(place, settings);
+                for (String issue : result.problems) {
+                    settings.addLog("Schedule: weather problem, " + issue);
+                }
+                outside = result.tempF;
+                source = result.source;
+                problem = result.summary();
+                if (outside != null && !"last reading".equals(source)) {
+                    settings.saveWeather(outside, System.currentTimeMillis());
+                }
+            }
+            Schedule.Check check = schedule.check(outside);
+            String reason = check.reason;
+            if (outside != null && source != null && !"Open-Meteo".equals(source)) {
+                reason += " (from " + source + ")";
+            }
+            if (outside == null && problem != null) {
+                reason += " (" + problem + ")";
+            }
+            if (!check.run) {
+                skipSchedule(title, reason);
+                return;
+            }
+            settings.addLog("Schedule: " + title + " starting, " + reason);
+            handedOff = true;
+            commandWake.acquire(COMMAND_WAKE_MS);
+            Job job = new Job(Command.CLIMATE_START, Source.SCHEDULE, 0, schedule.climate, title, reason);
+            worker.execute(() -> execute(job));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (!handedOff && commandWake.isHeld()) {
+                commandWake.release();
+            }
+            if (scheduleWake.isHeld()) {
+                scheduleWake.release();
+            }
+            changed();
+        }
     }
 
     private void skipSchedule(String title, String reason) {
