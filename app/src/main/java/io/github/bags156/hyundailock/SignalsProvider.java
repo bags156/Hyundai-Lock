@@ -46,6 +46,8 @@ public final class SignalsProvider extends ContentProvider {
         }
         AppSettings settings = new AppSettings(context);
         CarControl car = CarControl.get(context);
+        // After an update the app may not have been opened yet: the launcher's read starts the hourly check.
+        StatusJob.ensure(context);
         long now = System.currentTimeMillis();
         CarSignal s = CarSignal.of(settings.ready(), car.busy(), settings.status(), settings.statusFetchedAt(),
                 settings.pendingDueAt(), now);
