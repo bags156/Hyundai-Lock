@@ -11,7 +11,7 @@ An unofficial Android remote for **Hyundai Bluelink (US)**. It can lock, unlock,
 - **Remote start / climate**: 62–82 °F, 1–10 minutes, front defrost and heated features. Uses the right endpoint for gas and hybrid cars or EVs.
 - **"Lock car" Quick Settings tile** for one-tap locking from the notification shade. There's deliberately no unlock tile.
 - **On your home screen**: the [Launcher](https://github.com/bags156/Launcher)'s "Your apps" block shows whether the car is locked (or an auto-lock counting down), with a **Lock** button when it isn't. The app shares only that row, only with the launcher (checked by its package and signing key), and only on the phone. There's no unlock there either.
-- **Schedules** and **Auto-lock** (below).
+- **Schedules**, **Auto-lock** and **Walk-away lock** (below).
 
 ## Schedules
 
@@ -54,6 +54,10 @@ The **Activity** card logs every notification from the watched apps, including o
 - **MyHyundai actually sends an unlocked alert** for your car. Turn its notifications on, and check Activity after unlocking with the fob to see what arrives.
 - This app has **notification access**. If Android greys out the switch, open App info → ⋮ → **Allow restricted settings**, then try again.
 - **Battery is Unrestricted** (the app's Fix button). OxygenOS in particular stops background apps aggressively, and Android cuts network access for optimized apps while the phone sleeps.
+
+## Walk-away lock
+
+A backup for when MyHyundai's unlocked alert doesn't come. Turn it on, allow Bluetooth access and choose your car's Bluetooth from your paired devices. When your phone leaves the car's Bluetooth and doesn't come back for 90 seconds, the app reads Hyundai's saved status (without waking the car) and locks only if the car says it's unlocked and the engine is off. Coming back within the wait calls it off; Pause in Auto-lock pauses this too. Every check goes in Activity as "Walk-away: …".
 
 ## Limits
 

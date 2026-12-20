@@ -26,6 +26,9 @@ final class AppSettings {
     private static final String VEHICLE = "vehicle";
 
     private static final String STATUS = "status";
+    private static final String WALK_ENABLED = "walk_away_enabled";
+    private static final String WALK_DEVICE = "walk_away_device";
+    private static final String WALK_DEVICE_NAME = "walk_away_device_name";
     private static final String STATUS_FETCHED_AT = "status_fetched_at";
     private static final String LAST_RESULT = "last_result";
 
@@ -159,6 +162,29 @@ final class AppSettings {
                 .putBoolean(CLIMATE_DEFROST, options.defrost)
                 .putBoolean(CLIMATE_HEAT, options.heat)
                 .apply();
+    }
+
+    // ---- walk-away lock ----
+
+    boolean walkAwayEnabled() {
+        return prefs.getBoolean(WALK_ENABLED, false);
+    }
+
+    void setWalkAwayEnabled(boolean enabled) {
+        prefs.edit().putBoolean(WALK_ENABLED, enabled).apply();
+    }
+
+    /** The car's Bluetooth address, or null before you choose it. */
+    String walkAwayDevice() {
+        return prefs.getString(WALK_DEVICE, null);
+    }
+
+    String walkAwayDeviceName() {
+        return prefs.getString(WALK_DEVICE_NAME, null);
+    }
+
+    void setWalkAwayDevice(String address, String name) {
+        prefs.edit().putString(WALK_DEVICE, address).putString(WALK_DEVICE_NAME, name).apply();
     }
 
     // ---- auto-lock ----
