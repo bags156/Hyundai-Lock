@@ -99,3 +99,11 @@ for mode in light dark; do
   shoot "$mode-8-notification" 3
   adb shell cmd statusbar collapse || true
 done
+
+# A crash anywhere in the walkthrough fails the run, with the stack trace saved next to the shots.
+adb logcat -d -b crash > "$OUT/crash-log.txt" 2>/dev/null || true
+if grep -q "Process: $PKG" "$OUT/crash-log.txt"; then
+  echo "Hyundai Lock crashed during the walkthrough:"
+  grep -A40 "Process: $PKG" "$OUT/crash-log.txt" | head -60
+  exit 1
+fi
