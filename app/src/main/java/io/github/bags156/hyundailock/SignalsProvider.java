@@ -6,6 +6,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Bundle;
 
 import io.github.bags156.hyundailock.core.CarSignal;
@@ -46,8 +47,17 @@ public final class SignalsProvider extends ContentProvider {
         }
         AppSettings settings = new AppSettings(context);
         CarControl car = CarControl.get(context);
-        // After an update the app may not have been opened yet: the launcher's read starts the hourly check.
-        StatusJob.ensure(context);
+        // After an update the app may not have been opened yet: the launcher's read starts the hourly
+        // check. A provider call runs as the launcher, and Android won't let the launcher schedule
+        // this app's job, so it runs as this app, and it can never cost the launcher its row.
+        long identity = Binder.clearCallingIdentity();
+        try {
+            StatusJob.ensure(context);
+        } catch (RuntimeException e) {
+            settings.addLog("Hourly check couldn't be scheduled: " + e.getMessage());
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
         long now = System.currentTimeMillis();
         CarSignal s = CarSignal.of(settings.ready(), car.busy(), settings.status(), settings.statusFetchedAt(),
                 settings.pendingDueAt(), now);
