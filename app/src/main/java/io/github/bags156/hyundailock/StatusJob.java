@@ -20,9 +20,19 @@ public class StatusJob extends JobService {
 
     /**
      * Schedules the hourly check if you're signed in and it isn't already; cancels it if you aren't.
-     * Must run as this app: from a content provider call, clear the caller's identity first.
+     * Must run as this app: from a content provider call, clear the caller's identity first. It's
+     * called from the app's screen and its notification listener, so it never throws: a check that
+     * can't be scheduled must not take auto-lock or the app down with it.
      */
     static void ensure(Context context) {
+        try {
+            schedule(context);
+        } catch (RuntimeException e) {
+            new AppSettings(context).addLog("Hourly check couldn't be scheduled: " + e.getMessage());
+        }
+    }
+
+    private static void schedule(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
         if (jobs == null) {
             return;
