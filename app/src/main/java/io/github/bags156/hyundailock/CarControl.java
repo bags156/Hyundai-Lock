@@ -69,7 +69,9 @@ final class CarControl {
         NOTIFICATION,
         /** The Lock button in your launcher's "Your apps" block. */
         HOME,
-        AUTO
+        AUTO,
+        /** The hourly status check: says nothing either way, failures only go in the log. */
+        BACKGROUND
     }
 
     interface Listener {
@@ -234,6 +236,7 @@ final class CarControl {
     void chooseVehicle(Vehicle vehicle) {
         settings.setVehicle(vehicle);
         Scheduler.rescheduleAll(app);
+        StatusJob.ensure(app);
         say("Using " + vehicle.displayName() + ".", false);
         changed();
         run(Command.REFRESH, Source.SILENT);
@@ -244,6 +247,7 @@ final class CarControl {
         client.forget();
         settings.clearAccount();
         Scheduler.rescheduleAll(app); // Signed out: cancels every schedule's alarm.
+        StatusJob.cancel(app);
         Secrets.destroy();
         settings.addLog("Signed out");
         say("Signed out. Your login was removed from this phone.", false);
@@ -313,9 +317,21 @@ final class CarControl {
         worker.execute(() -> execute(new Job(command, source)));
     }
 
+    /** The hourly check ({@link StatusJob}): Hyundai's saved status, quietly. Calls {@code done} when finished. */
+    void refreshInBackground(Runnable done) {
+        worker.execute(() -> {
+            try {
+                execute(new Job(Command.REFRESH, Source.BACKGROUND));
+            } finally {
+                done.run();
+            }
+        });
+    }
+
     private void execute(Job job) {
         Command command = job.command;
-        busy = progressLabel(command);
+        // The hourly check doesn't flash "Refreshing…" on your home screen.
+        busy = job.source == Source.BACKGROUND ? null : progressLabel(command);
         if (job.source == Source.APP) {
             say(null, false);
         }
@@ -414,6 +430,9 @@ final class CarControl {
             settings.setLastResult(text + " · " + time(System.currentTimeMillis()));
             settings.addLog(sourceLabel(job) + text);
         }
+        if (source == Source.BACKGROUND) {
+            return;
+        }
         if (onScreen(source)) {
             // A refresh speaks through the updated status and timestamp, not a message.
             if (!refresh) {
@@ -440,6 +459,9 @@ final class CarControl {
             settings.setLastResult(command.label + " failed · " + time(System.currentTimeMillis()));
         }
         settings.addLog(sourceLabel(job) + command.label + " failed: " + reason);
+        if (source == Source.BACKGROUND) {
+            return;
+        }
         if (onScreen(source)) {
             say(command.label + " failed: " + reason, true);
             return;
@@ -628,6 +650,8 @@ final class CarControl {
                 return "Home screen: ";
             case NOTIFICATION:
                 return "Notification: ";
+            case BACKGROUND:
+                return "Hourly check: ";
             default:
                 return "";
         }

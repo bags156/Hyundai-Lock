@@ -37,6 +37,7 @@ public final class UnlockListenerService extends NotificationListenerService {
     public void onListenerConnected() {
         super.onListenerConnected();
         CarControl.get(this).resumeOverdue();
+        StatusJob.ensure(this);
     }
 
     @Override

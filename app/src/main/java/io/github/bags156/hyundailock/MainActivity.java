@@ -158,6 +158,7 @@ public final class MainActivity extends Activity implements CarControl.Listener 
         super.onCreate(savedInstanceState);
         settings = new AppSettings(this);
         car = CarControl.get(this);
+        StatusJob.ensure(this);
         ui = new Ui(this);
         String demoVariant = getIntent() == null ? null : getIntent().getStringExtra("demo");
         if (demoVariant != null && DemoData.allowed(this)) {
