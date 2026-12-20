@@ -10,6 +10,7 @@ import android.os.Binder;
 import android.os.Bundle;
 
 import io.github.bags156.hyundailock.core.CarSignal;
+import io.github.bags156.hyundailock.core.WeatherSignal;
 
 /**
  * Shares the car's lock state with your launcher's "Your apps" block, and lets it lock the car.
@@ -63,6 +64,14 @@ public final class SignalsProvider extends ContentProvider {
                 settings.pendingDueAt(), now);
         long updated = settings.statusFetchedAt() > 0 ? settings.statusFetchedAt() : now;
         cursor.addRow(new Object[] {CarSignal.ID, CarSignal.TITLE, s.value, s.detail, s.state, null, s.action, updated, s.caption});
+        // The outside temperature, from the climate schedules' place. Reading it while the launcher
+        // is on screen keeps it fresh: at most one small lookup every 15 minutes.
+        WeatherSignal w = WeatherSignal.of(settings.weatherPlace(), settings.weatherTemp(), settings.weatherAt(), now);
+        if (w != null) {
+            car.refreshWeatherIfStale();
+            cursor.addRow(new Object[] {WeatherSignal.ID, WeatherSignal.TITLE, w.value, w.detail, w.state, null, null,
+                    settings.weatherAt() > 0 ? settings.weatherAt() : now, w.caption});
+        }
         return cursor;
     }
 

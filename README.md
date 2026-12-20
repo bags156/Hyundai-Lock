@@ -10,7 +10,7 @@ An unofficial Android remote for **Hyundai Bluelink (US)**. It can lock, unlock,
 - **Status** shows whether the car is locked, whether the engine and climate are on, and whether a door, the trunk or the hood is open. **Refresh** reads Hyundai's last saved copy. **Wake car** asks the car itself, which is slower and limited by Hyundai. While you're signed in, the app also reads Hyundai's saved copy about once an hour in the background (one small request, batched by Android, never waking the car), so the status and its "Updated" time stay current.
 - **Remote start / climate**: 62–82 °F, 1–10 minutes, front defrost and heated features. Uses the right endpoint for gas and hybrid cars or EVs.
 - **"Lock car" Quick Settings tile** for one-tap locking from the notification shade. There's deliberately no unlock tile.
-- **On your home screen**: the [Launcher](https://github.com/bags156/Launcher)'s "Your apps" block shows whether the car is locked (or an auto-lock counting down), with a **Lock** button when it isn't. The app shares only that row, only with the launcher (checked by its package and signing key), and only on the phone. There's no unlock there either.
+- **On your home screen**: the [Launcher](https://github.com/bags156/Launcher)'s "Your apps" block shows whether the car is locked (or an auto-lock counting down), with a **Lock** button when it isn't, and the outside temperature at the place your climate schedules use. The app shares only those two rows, only with the launcher (checked by its package and signing key), and only on the phone. There's no unlock there either.
 - **Schedules**, **Auto-lock** and **Walk-away lock** (below).
 
 ## Schedules

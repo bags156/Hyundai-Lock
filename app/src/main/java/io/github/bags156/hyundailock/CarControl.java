@@ -325,11 +325,23 @@ final class CarControl {
         worker.execute(() -> execute(new Job(command, source)));
     }
 
-    /** The hourly check ({@link StatusJob}): Hyundai's saved status, quietly. Calls {@code done} when finished. */
+    /**
+     * The hourly check ({@link StatusJob}): Hyundai's saved status and the outside temperature,
+     * quietly. Calls {@code done} when finished.
+     */
     void refreshInBackground(Runnable done) {
         worker.execute(() -> {
             try {
                 execute(new Job(Command.REFRESH, Source.BACKGROUND));
+                Weather.Place place = settings.weatherPlace();
+                if (place != null && System.currentTimeMillis() - settings.weatherAt() > 15 * 60_000L) {
+                    try {
+                        settings.saveWeather(WeatherClient.currentTemp(place), System.currentTimeMillis());
+                        changed();
+                    } catch (Exception e) {
+                        // Shown as missing or older; the next check tries again.
+                    }
+                }
             } finally {
                 done.run();
             }
