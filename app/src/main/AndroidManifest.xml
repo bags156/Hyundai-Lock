@@ -15,6 +15,11 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Lets SignalsProvider check that it's talking to your launcher. -->
+    <queries>
+        <package android:name="dev.bags156.launcher" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -59,6 +64,12 @@
         <receiver
             android:name=".ActionReceiver"
             android:exported="false" />
+
+        <!-- The car's lock state for your launcher's "Your apps" block. Answers only the launcher. -->
+        <provider
+            android:name=".SignalsProvider"
+            android:authorities="${applicationId}.signals"
+            android:exported="true" />
 
         <!-- System broadcasts only (other apps can't send these). -->
         <receiver

@@ -1,0 +1,88 @@
+package io.github.bags156.hyundailock.core;
+
+/**
+ * What the launcher's "Your apps" block shows for the car: one row of the signals contract
+ * (title, value, detail, state, action). Pure, so it's tested without a phone.
+ */
+public final class CarSignal {
+
+    public static final String ID = "car";
+    public static final String TITLE = "Car";
+    public static final String ACTION_LOCK = "Lock";
+
+    public final String value;
+    public final String detail;
+    /** "ok", "attention", "busy" or "idle". */
+    public final String state;
+    /** "Lock", or null when there's nothing to do. */
+    public final String action;
+
+    private CarSignal(String value, String detail, String state, String action) {
+        this.value = value;
+        this.detail = detail;
+        this.state = state;
+        this.action = action;
+    }
+
+    /**
+     * @param ready signed in with a car chosen
+     * @param busy the command in progress, like "Locking…", or null
+     * @param status Hyundai's last saved status, or null
+     * @param fetchedAt when that status was fetched (epoch ms), 0 if never
+     * @param pendingDueAt when a counting-down auto-lock will run (epoch ms), 0 if none
+     */
+    public static CarSignal of(boolean ready, String busy, VehicleStatus status, long fetchedAt, long pendingDueAt, long now) {
+        if (!ready) {
+            return new CarSignal("Sign in", "Open Hyundai Lock", "idle", null);
+        }
+        if (busy != null) {
+            return new CarSignal(busy, null, "busy", null);
+        }
+        // A counting-down auto-lock means MyHyundai just said the car was unlocked, even if
+        // Hyundai's saved status hasn't caught up yet.
+        if (pendingDueAt > now) {
+            return new CarSignal("Unlocked", "Auto-lock in " + minutes(pendingDueAt - now), "attention", ACTION_LOCK);
+        }
+        if (status == null || status.locked == null) {
+            return new CarSignal("Unknown", "Open to check", "idle", ACTION_LOCK);
+        }
+        String opening = opening(status);
+        if (!status.locked) {
+            String detail = Boolean.TRUE.equals(status.engineOn) ? "Engine on"
+                    : opening != null ? opening
+                    : age(fetchedAt, now);
+            return new CarSignal("Unlocked", detail, "attention", ACTION_LOCK);
+        }
+        if (opening != null) {
+            return new CarSignal("Locked", opening, "attention", null);
+        }
+        String detail = Boolean.TRUE.equals(status.engineOn) ? "Engine on"
+                : Boolean.TRUE.equals(status.climateOn) ? "Climate on"
+                : age(fetchedAt, now);
+        return new CarSignal("Locked", detail, "ok", null);
+    }
+
+    private static String opening(VehicleStatus s) {
+        if (Boolean.TRUE.equals(s.anyDoorOpen)) return "Door open";
+        if (Boolean.TRUE.equals(s.trunkOpen)) return "Trunk open";
+        if (Boolean.TRUE.equals(s.hoodOpen)) return "Hood open";
+        return null;
+    }
+
+    static String minutes(long ms) {
+        long min = (ms + 59_999) / 60_000;
+        return min <= 1 ? "1 min" : min + " min";
+    }
+
+    /** "Checked 5 min ago", so a stale status says so. */
+    static String age(long fetchedAt, long now) {
+        if (fetchedAt <= 0) return null;
+        long min = Math.max(0, now - fetchedAt) / 60_000;
+        if (min < 1) return "Checked just now";
+        if (min < 60) return "Checked " + min + " min ago";
+        long hours = min / 60;
+        if (hours < 24) return "Checked " + hours + " h ago";
+        long days = hours / 24;
+        return "Checked " + days + (days == 1 ? " day ago" : " days ago");
+    }
+}

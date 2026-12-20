@@ -67,6 +67,8 @@ final class CarControl {
         SCHEDULE,
         TILE,
         NOTIFICATION,
+        /** The Lock button in your launcher's "Your apps" block. */
+        HOME,
         AUTO
     }
 
@@ -166,6 +168,7 @@ final class CarControl {
     }
 
     private void changed() {
+        SignalsProvider.changed(app);
         main.post(() -> {
             for (Listener listener : listeners) {
                 listener.onCarChanged();
@@ -621,6 +624,8 @@ final class CarControl {
                 return "Auto-lock: ";
             case TILE:
                 return "Tile: ";
+            case HOME:
+                return "Home screen: ";
             case NOTIFICATION:
                 return "Notification: ";
             default:
