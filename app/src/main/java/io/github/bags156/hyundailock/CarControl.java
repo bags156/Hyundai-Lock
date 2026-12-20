@@ -32,6 +32,7 @@ import io.github.bags156.hyundailock.core.Weather;
 import io.github.bags156.hyundailock.core.Delays;
 import io.github.bags156.hyundailock.core.Vehicle;
 import io.github.bags156.hyundailock.core.VehicleStatus;
+import io.github.bags156.hyundailock.core.WalkAway;
 
 /**
  * Runs every car command, one at a time, on a background thread, and owns the auto-lock
@@ -71,7 +72,9 @@ final class CarControl {
         HOME,
         AUTO,
         /** The hourly status check: says nothing either way, failures only go in the log. */
-        BACKGROUND
+        BACKGROUND,
+        /** Walk-away lock: your phone left the car's Bluetooth with the car unlocked. */
+        WALK_AWAY
     }
 
     interface Listener {
@@ -111,6 +114,8 @@ final class CarControl {
     private final PowerManager.WakeLock scheduleWake;
 
     private ScheduledFuture<?> pendingLock; // guarded by this
+    private ScheduledFuture<?> walkAway; // guarded by this
+    private PowerManager.WakeLock walkWake;
     private volatile String busy;
     private volatile String message;
     private volatile boolean messageIsError;
@@ -121,6 +126,8 @@ final class CarControl {
         this.settings = new AppSettings(app);
         PowerManager power = app.getSystemService(PowerManager.class);
         pendingWake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyundaiLock:pendingLock");
+        walkWake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyundaiLock:walkAway");
+        walkWake.setReferenceCounted(false);
         pendingWake.setReferenceCounted(false);
         commandWake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HyundaiLock:command");
         commandWake.setReferenceCounted(false);
@@ -244,6 +251,7 @@ final class CarControl {
 
     void signOut() {
         cancelPendingLock(null);
+        cancelWalkAway();
         client.forget();
         settings.clearAccount();
         Scheduler.rescheduleAll(app); // Signed out: cancels every schedule's alarm.
@@ -445,8 +453,9 @@ final class CarControl {
                                     + job.climate.minutes + " min.")
                             + (text.equals(command.done) ? "" : " " + text), false);
         } else if (command == Command.LOCK) {
-            Notifications.result(app, source == Source.AUTO ? "Car locked automatically" : "Car locked",
-                    text.equals(command.done) ? "Confirmed by the car." : text, false, false);
+            String title = source == Source.AUTO ? "Car locked automatically"
+                    : source == Source.WALK_AWAY ? "Car locked after you walked away" : "Car locked";
+            Notifications.result(app, title, text.equals(command.done) ? "Confirmed by the car." : text, false, false);
         } else {
             Notifications.result(app, text, null, false, false);
         }
@@ -652,6 +661,8 @@ final class CarControl {
                 return "Notification: ";
             case BACKGROUND:
                 return "Hourly check: ";
+            case WALK_AWAY:
+                return "Walk-away: ";
             default:
                 return "";
         }
@@ -768,6 +779,93 @@ final class CarControl {
                 commandWake.release();
             }
         }
+    }
+
+    // ---- walk-away lock ----
+
+    /**
+     * Your phone joined or left the car's Bluetooth. Leaving starts a minute-and-a-half wait;
+     * coming back within it calls the lock off.
+     */
+    void onCarBluetooth(boolean connected) {
+        synchronized (this) {
+            if (connected) {
+                if (walkAway != null) {
+                    walkAway.cancel(false);
+                    walkAway = null;
+                    settings.addLog("Walk-away: back with the car, not locking");
+                    walkWake.release();
+                    changed();
+                }
+                return;
+            }
+            if (!settings.walkAwayEnabled() || !settings.ready()) {
+                return;
+            }
+            if (settings.pausedUntil() > System.currentTimeMillis()) {
+                settings.addLog("Walk-away: left the car while auto-lock is paused, not locking");
+                changed();
+                return;
+            }
+            if (walkAway != null) {
+                walkAway.cancel(false);
+            }
+            settings.addLog("Walk-away: left the car's Bluetooth, checking it in "
+                    + (WalkAway.DELAY_MS / 1000) + " seconds");
+            // Keep the CPU awake through the wait so the check isn't held back by the phone sleeping.
+            walkWake.acquire(WalkAway.DELAY_MS + COMMAND_WAKE_MS);
+            walkAway = worker.schedule(this::fireWalkAway, WalkAway.DELAY_MS, TimeUnit.MILLISECONDS);
+        }
+        changed();
+    }
+
+    /** Runs on the worker when the wait ends: locks only if Hyundai says the car is unlocked. */
+    private void fireWalkAway() {
+        synchronized (this) {
+            walkAway = null;
+        }
+        try {
+            VehicleStatus status;
+            try {
+                status = client.status(credentials(), vehicle(), false);
+                settings.saveStatus(status, System.currentTimeMillis());
+            } catch (Exception e) {
+                settings.addLog("Walk-away: couldn't check the car (" + describe(e) + "), not locking");
+                Notifications.result(app, "Couldn't check the car after you walked away", describe(e), false, true);
+                changed();
+                return;
+            }
+            WalkAway.Decision decision = WalkAway.decide(status);
+            if (decision != WalkAway.Decision.LOCK) {
+                settings.addLog("Walk-away: not locking because " + decision.reason);
+                if (decision == WalkAway.Decision.ENGINE_ON) {
+                    Notifications.result(app, "Didn't lock: the engine is running",
+                            "Someone may be using the car. Tap Lock anyway if that's wrong.", false, true);
+                }
+                changed();
+                return;
+            }
+            // Recorded before sending, so the car's own "locked" chatter can't start a loop.
+            settings.setLastAutoLockAt(System.currentTimeMillis());
+            commandWake.acquire(COMMAND_WAKE_MS);
+            execute(new Job(Command.LOCK, Source.WALK_AWAY));
+        } finally {
+            walkWake.release();
+            if (commandWake.isHeld()) {
+                commandWake.release();
+            }
+        }
+    }
+
+    /** Turning walk-away off or signing out. */
+    void cancelWalkAway() {
+        synchronized (this) {
+            if (walkAway != null) {
+                walkAway.cancel(false);
+                walkAway = null;
+            }
+        }
+        walkWake.release();
     }
 
     /** Uses Hyundai's saved status (not waking the car). Unknown counts as not running. */

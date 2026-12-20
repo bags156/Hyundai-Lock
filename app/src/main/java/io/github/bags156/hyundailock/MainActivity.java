@@ -42,6 +42,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
+import io.github.bags156.hyundailock.core.WalkAway;
 import io.github.bags156.hyundailock.core.ClimateOptions;
 import io.github.bags156.hyundailock.core.Delays;
 import io.github.bags156.hyundailock.core.EventLog;
@@ -61,6 +62,7 @@ import io.github.bags156.hyundailock.core.VehicleStatus;
 public final class MainActivity extends Activity implements CarControl.Listener {
 
     private static final int REQUEST_NOTIFICATIONS = 1;
+    private static final int REQUEST_BLUETOOTH = 2;
     private static final long PAUSE_MS = 60 * 60_000L;
     /** Opening the app refreshes Hyundai's saved status when it's older than this. */
     private static final long AUTO_REFRESH_AFTER_MS = 2 * 60_000L;
@@ -133,6 +135,13 @@ public final class MainActivity extends Activity implements CarControl.Listener 
 
     private Switch autoSwitch;
     private TextView autoSubtitle;
+    private Switch walkSwitch;
+    private TextView walkSubtitle;
+    private LinearLayout walkDetails;
+    private TextView walkDeviceText;
+    private Button walkDeviceButton;
+    private TextView walkAccessText;
+    private Button walkAccessButton;
     private LinearLayout autoDetails;
     private TextView accessText;
     private Button accessButton;
@@ -219,6 +228,9 @@ public final class MainActivity extends Activity implements CarControl.Listener 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_BLUETOOTH && hasBluetoothAccess() && settings.walkAwayDevice() == null) {
+            chooseCarBluetooth();
+        }
         render();
     }
 
@@ -327,6 +339,132 @@ public final class MainActivity extends Activity implements CarControl.Listener 
             showAccessHelp();
         }
         render();
+    }
+
+    // ---- walk-away lock ----
+
+    private boolean hasBluetoothAccess() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                || checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void askForBluetooth() {
+        if (!hasBluetoothAccess()) {
+            requestPermissions(new String[] {"android.permission.BLUETOOTH_CONNECT"}, REQUEST_BLUETOOTH);
+        }
+    }
+
+    private void setWalkAway(boolean enabled) {
+        if (rendering) {
+            return;
+        }
+        if (enabled && !settings.ready()) {
+            showInfo("Sign in first", "Walk-away lock needs your MyHyundai login and a chosen car.");
+            render();
+            return;
+        }
+        settings.setWalkAwayEnabled(enabled);
+        settings.addLog(enabled ? "Walk-away lock turned on" : "Walk-away lock turned off");
+        if (!enabled) {
+            car.cancelWalkAway();
+        } else if (!hasBluetoothAccess()) {
+            askForBluetooth();
+        } else if (settings.walkAwayDevice() == null) {
+            chooseCarBluetooth();
+        }
+        render();
+    }
+
+    /** Lists the phone's paired Bluetooth devices so you can pick the car. */
+    @android.annotation.SuppressLint("MissingPermission") // Checked by hasBluetoothAccess() first.
+    private void chooseCarBluetooth() {
+        if (!hasBluetoothAccess()) {
+            askForBluetooth();
+            return;
+        }
+        android.bluetooth.BluetoothManager manager = getSystemService(android.bluetooth.BluetoothManager.class);
+        android.bluetooth.BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+        java.util.Set<android.bluetooth.BluetoothDevice> bonded = adapter == null ? null : adapter.getBondedDevices();
+        if (bonded == null || bonded.isEmpty()) {
+            showInfo("No paired devices", "Pair your phone with the car's Bluetooth first, then choose it here.");
+            return;
+        }
+        List<android.bluetooth.BluetoothDevice> devices = new java.util.ArrayList<>(bonded);
+        devices.sort((a, b) -> String.valueOf(a.getName()).compareToIgnoreCase(String.valueOf(b.getName())));
+        String[] names = new String[devices.size()];
+        for (int i = 0; i < names.length; i++) {
+            String name = devices.get(i).getName();
+            names[i] = name == null || name.isEmpty() ? devices.get(i).getAddress() : name;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Which one is your car?")
+                .setItems(names, (d, which) -> {
+                    settings.setWalkAwayDevice(devices.get(which).getAddress(), names[which]);
+                    settings.addLog("Walk-away lock: watching " + names[which]);
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void renderWalkAway(boolean ready) {
+        boolean enabled = settings.walkAwayEnabled();
+        walkSwitch.setChecked(enabled);
+        Ui.enable(walkSwitch, ready || enabled);
+        String device = settings.walkAwayDeviceName();
+        boolean access = hasBluetoothAccess();
+        if (!enabled) {
+            walkSubtitle.setText("Off. Turn on to lock the car when your phone leaves its Bluetooth "
+                    + "and Hyundai says it's still unlocked.");
+        } else if (!access) {
+            walkSubtitle.setText("Needs Bluetooth access to notice you leaving the car");
+        } else if (device == null) {
+            walkSubtitle.setText("Choose your car's Bluetooth to start");
+        } else if (settings.pausedUntil() > System.currentTimeMillis()) {
+            walkSubtitle.setText("Paused with auto-lock until " + time(settings.pausedUntil()));
+        } else {
+            walkSubtitle.setText("Locks " + (WalkAway.DELAY_MS / 1000) + " seconds after your phone leaves "
+                    + device + ", if the car is still unlocked and off");
+        }
+        walkDetails.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        walkAccessText.setText(access ? "✓  Bluetooth access allowed" : "!  Bluetooth access needed");
+        walkAccessText.setTextColor(access ? ui.good : ui.warn);
+        walkAccessButton.setVisibility(access ? View.GONE : View.VISIBLE);
+        walkDeviceText.setText(device == null ? "!  No car chosen" : "Car: " + device);
+        walkDeviceText.setTextColor(device == null ? ui.warn : ui.text);
+        walkDeviceButton.setText(device == null ? "Choose" : "Change");
+    }
+
+    private void buildWalkAwayCard(LinearLayout parent) {
+        LinearLayout card = ui.card(parent);
+        LinearLayout header = ui.row();
+        LinearLayout titles = ui.column();
+        titles.addView(ui.cardTitle("Walk-away lock"));
+        walkSubtitle = ui.text(14, ui.textSecondary);
+        titles.addView(walkSubtitle);
+        header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        walkSwitch = ui.toggle();
+        walkSwitch.setContentDescription("Walk-away lock");
+        walkSwitch.setOnCheckedChangeListener((b, checked) -> setWalkAway(checked));
+        LinearLayout.LayoutParams switchParams = Ui.wrap();
+        switchParams.leftMargin = ui.dp(12);
+        header.addView(walkSwitch, switchParams);
+        card.addView(header);
+
+        walkDetails = ui.column();
+        card.addView(walkDetails, ui.fullWidth(10));
+        walkAccessText = ui.text(14, ui.good);
+        walkAccessButton = ui.textButton("Allow", v -> askForBluetooth());
+        walkDetails.addView(statusRow(walkAccessText, walkAccessButton));
+        walkDeviceText = ui.text(14, ui.text);
+        walkDeviceButton = ui.textButton("Choose", v -> chooseCarBluetooth());
+        walkDetails.addView(statusRow(walkDeviceText, walkDeviceButton));
+        TextView how = ui.text(13, ui.textSecondary);
+        how.setText("It checks Hyundai's saved status without waking the car, skips it if the engine "
+                + "is running, and does nothing if you come back within the wait. Pause in Auto-lock "
+                + "pauses this too.");
+        how.setPadding(0, ui.dp(8), 0, 0);
+        walkDetails.addView(how);
     }
 
     private void togglePause() {
@@ -480,6 +618,7 @@ public final class MainActivity extends Activity implements CarControl.Listener 
 
             renderSchedules(ready);
             renderAutoLock(ready);
+            renderWalkAway(ready);
             renderActivity();
             accountText.setText(settings.email() + (vehicle != null
                     ? "\n" + vehicle.displayName() + (vehicle.isEv() ? " · electric" : "")
@@ -674,6 +813,7 @@ public final class MainActivity extends Activity implements CarControl.Listener 
         buildClimateCard(content);
         buildSchedulesCard(content);
         buildAutoLockCard(content);
+        buildWalkAwayCard(content);
         buildActivityCard(content);
         buildAccountCard(content);
 
