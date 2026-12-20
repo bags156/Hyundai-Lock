@@ -17,7 +17,7 @@ import io.github.bags156.hyundailock.core.CarSignal;
  */
 public final class SignalsProvider extends ContentProvider {
 
-    private static final String[] COLUMNS = {"id", "title", "value", "detail", "state", "progress", "action", "updated"};
+    private static final String[] COLUMNS = {"id", "title", "value", "detail", "state", "progress", "action", "updated", "caption"};
 
     static Uri uri(Context context) {
         return Uri.parse("content://" + context.getPackageName() + ".signals/signals");
@@ -52,7 +52,7 @@ public final class SignalsProvider extends ContentProvider {
         CarSignal s = CarSignal.of(settings.ready(), car.busy(), settings.status(), settings.statusFetchedAt(),
                 settings.pendingDueAt(), now);
         long updated = settings.statusFetchedAt() > 0 ? settings.statusFetchedAt() : now;
-        cursor.addRow(new Object[] {CarSignal.ID, CarSignal.TITLE, s.value, s.detail, s.state, null, s.action, updated});
+        cursor.addRow(new Object[] {CarSignal.ID, CarSignal.TITLE, s.value, s.detail, s.state, null, s.action, updated, s.caption});
         return cursor;
     }
 
