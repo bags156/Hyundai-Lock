@@ -18,10 +18,13 @@ public class CarSignalTest {
     public void lockedCarIsCalmAndSaysHowOld() {
         CarSignal s = CarSignal.of(true, null, status(true, false, false), NOW - 5 * MIN, 0, NOW);
         assertEquals("Locked", s.value);
-        assertEquals("Checked 5 min ago", s.detail);
+        assertEquals("Updated 5 min ago", s.detail);
         assertEquals("ok", s.state);
         assertNull(s.action);
-        assertEquals("Checked 3 h ago", CarSignal.of(true, null, status(true, false, false), NOW - 190 * MIN, 0, NOW).detail);
+        assertEquals("Updated 3 h ago", CarSignal.of(true, null, status(true, false, false), NOW - 190 * MIN, 0, NOW).detail);
+        assertEquals("Updated 2 days ago", CarSignal.of(true, null, status(true, false, false), NOW - 49 * 60 * MIN, 0, NOW).detail);
+        // Never fetched: nothing to say.
+        assertNull(CarSignal.of(true, null, status(true, false, false), 0, 0, NOW).detail);
     }
 
     @Test
@@ -30,9 +33,9 @@ public class CarSignalTest {
         assertEquals("Unlocked", s.value);
         assertEquals("attention", s.state);
         assertEquals("Lock", s.action);
-        assertEquals("Checked just now", s.detail);
-        assertEquals("Engine on", CarSignal.of(true, null, status(false, true, false), NOW, 0, NOW).detail);
-        assertEquals("Door open", CarSignal.of(true, null, status(false, false, true), NOW, 0, NOW).detail);
+        assertEquals("Updated just now", s.detail);
+        assertEquals("Engine on · just now", CarSignal.of(true, null, status(false, true, false), NOW, 0, NOW).detail);
+        assertEquals("Door open · 12 min ago", CarSignal.of(true, null, status(false, false, true), NOW - 12 * MIN, 0, NOW).detail);
     }
 
     @Test
@@ -63,7 +66,7 @@ public class CarSignalTest {
     public void lockedWithSomethingOpenStillNeedsYou() {
         CarSignal s = CarSignal.of(true, null, new VehicleStatus(true, false, false, false, true, false, null), NOW, 0, NOW);
         assertEquals("Locked", s.value);
-        assertEquals("Trunk open", s.detail);
+        assertEquals("Trunk open · just now", s.detail);
         assertEquals("attention", s.state);
         assertNull(s.action);
     }

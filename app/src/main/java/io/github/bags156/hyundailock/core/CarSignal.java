@@ -47,19 +47,25 @@ public final class CarSignal {
             return new CarSignal("Unknown", "Open to check", "idle", ACTION_LOCK);
         }
         String opening = opening(status);
+        // Every status says how old it is, so a stale "Locked" can't pass for a fresh one.
         if (!status.locked) {
-            String detail = Boolean.TRUE.equals(status.engineOn) ? "Engine on"
-                    : opening != null ? opening
-                    : age(fetchedAt, now);
-            return new CarSignal("Unlocked", detail, "attention", ACTION_LOCK);
+            String note = Boolean.TRUE.equals(status.engineOn) ? "Engine on" : opening;
+            return new CarSignal("Unlocked", withAge(note, fetchedAt, now), "attention", ACTION_LOCK);
         }
         if (opening != null) {
-            return new CarSignal("Locked", opening, "attention", null);
+            return new CarSignal("Locked", withAge(opening, fetchedAt, now), "attention", null);
         }
-        String detail = Boolean.TRUE.equals(status.engineOn) ? "Engine on"
+        String note = Boolean.TRUE.equals(status.engineOn) ? "Engine on"
                 : Boolean.TRUE.equals(status.climateOn) ? "Climate on"
-                : age(fetchedAt, now);
-        return new CarSignal("Locked", detail, "ok", null);
+                : null;
+        return new CarSignal("Locked", withAge(note, fetchedAt, now), "ok", null);
+    }
+
+    /** "Updated 5 min ago", or "Engine on · 5 min ago" with a note. */
+    static String withAge(String note, long fetchedAt, long now) {
+        String ago = ago(fetchedAt, now);
+        if (note == null) return ago == null ? null : "Updated " + ago;
+        return ago == null ? note : note + " · " + ago;
     }
 
     private static String opening(VehicleStatus s) {
@@ -74,15 +80,15 @@ public final class CarSignal {
         return min <= 1 ? "1 min" : min + " min";
     }
 
-    /** "Checked 5 min ago", so a stale status says so. */
-    static String age(long fetchedAt, long now) {
+    /** "just now", "5 min ago", "3 h ago", "2 days ago"; null if never fetched. */
+    static String ago(long fetchedAt, long now) {
         if (fetchedAt <= 0) return null;
         long min = Math.max(0, now - fetchedAt) / 60_000;
-        if (min < 1) return "Checked just now";
-        if (min < 60) return "Checked " + min + " min ago";
+        if (min < 1) return "just now";
+        if (min < 60) return min + " min ago";
         long hours = min / 60;
-        if (hours < 24) return "Checked " + hours + " h ago";
+        if (hours < 24) return hours + " h ago";
         long days = hours / 24;
-        return "Checked " + days + (days == 1 ? " day ago" : " days ago");
+        return days + (days == 1 ? " day ago" : " days ago");
     }
 }
