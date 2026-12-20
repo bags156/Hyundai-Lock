@@ -18,7 +18,10 @@ public class StatusJob extends JobService {
     private static final long PERIOD_MS = 60 * 60_000L;
     private static final long FLEX_MS = 15 * 60_000L;
 
-    /** Schedules the hourly check if you're signed in and it isn't already; cancels it if you aren't. */
+    /**
+     * Schedules the hourly check if you're signed in and it isn't already; cancels it if you aren't.
+     * Must run as this app: from a content provider call, clear the caller's identity first.
+     */
     static void ensure(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
         if (jobs == null) {
