@@ -70,4 +70,17 @@ public class CarSignalTest {
         assertEquals("attention", s.state);
         assertNull(s.action);
     }
+
+    @Test
+    public void captionSaysHowFreshOrWhatsOpen() {
+        assertEquals("12m ago", CarSignal.of(true, null, status(true, false, false), NOW - 12 * MIN, 0, NOW).caption);
+        assertEquals("4h ago", CarSignal.of(true, null, status(true, false, false), NOW - 250 * MIN, 0, NOW).caption);
+        assertEquals("2d ago", CarSignal.of(true, null, status(true, false, false), NOW - 49 * 60 * MIN, 0, NOW).caption);
+        assertEquals("just now", CarSignal.of(true, null, status(false, false, false), NOW, 0, NOW).caption);
+        assertEquals("Door open", CarSignal.of(true, null, status(true, false, true), NOW - 12 * MIN, 0, NOW).caption);
+        assertEquals("Engine on", CarSignal.of(true, null, status(false, true, false), NOW, 0, NOW).caption);
+        assertEquals("Locks in 3m", CarSignal.of(true, null, status(true, false, false), NOW, NOW + 150_000, NOW).caption);
+        assertNull(CarSignal.of(true, "Locking…", status(true, false, false), NOW, 0, NOW).caption);
+        assertNull(CarSignal.of(false, null, null, 0, 0, NOW).caption);
+    }
 }
