@@ -9,6 +9,8 @@ public final class WeatherSignal {
     public static final String TITLE = "Weather";
     /** Older than this, the temperature shows as a dash rather than passing for now. */
     public static final long STALE_MS = 3 * 60 * 60_000L;
+    /** Tapping the temperature opens your phone's weather app rather than this one. */
+    public static final String OPENS = "weather";
 
     public final String value;
     public final String caption;

@@ -19,7 +19,7 @@ import io.github.bags156.hyundailock.core.WeatherSignal;
  */
 public final class SignalsProvider extends ContentProvider {
 
-    private static final String[] COLUMNS = {"id", "title", "value", "detail", "state", "progress", "action", "updated", "caption"};
+    private static final String[] COLUMNS = {"id", "title", "value", "detail", "state", "progress", "action", "updated", "caption", "opens"};
 
     static Uri uri(Context context) {
         return Uri.parse("content://" + context.getPackageName() + ".signals/signals");
@@ -63,14 +63,14 @@ public final class SignalsProvider extends ContentProvider {
         CarSignal s = CarSignal.of(settings.ready(), car.busy(), settings.status(), settings.statusFetchedAt(),
                 settings.pendingDueAt(), now);
         long updated = settings.statusFetchedAt() > 0 ? settings.statusFetchedAt() : now;
-        cursor.addRow(new Object[] {CarSignal.ID, CarSignal.TITLE, s.value, s.detail, s.state, null, s.action, updated, s.caption});
+        cursor.addRow(new Object[] {CarSignal.ID, CarSignal.TITLE, s.value, s.detail, s.state, null, s.action, updated, s.caption, null});
         // The outside temperature, from the climate schedules' place. Reading it while the launcher
         // is on screen keeps it fresh: at most one small lookup every 15 minutes.
         WeatherSignal w = WeatherSignal.of(settings.weatherPlace(), settings.weatherTemp(), settings.weatherAt(), now);
         if (w != null) {
             car.refreshWeatherIfStale();
             cursor.addRow(new Object[] {WeatherSignal.ID, WeatherSignal.TITLE, w.value, w.detail, w.state, null, null,
-                    settings.weatherAt() > 0 ? settings.weatherAt() : now, w.caption});
+                    settings.weatherAt() > 0 ? settings.weatherAt() : now, w.caption, WeatherSignal.OPENS});
         }
         return cursor;
     }

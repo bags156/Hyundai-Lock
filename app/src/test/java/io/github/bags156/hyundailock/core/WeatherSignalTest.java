@@ -18,6 +18,8 @@ public class WeatherSignalTest {
         assertEquals("Rogers, Arkansas", s.detail);
         assertEquals("ok", s.state);
         assertEquals("-4°", WeatherSignal.of(ROGERS, -3.7, NOW, NOW).value);
+        // a tap on the temperature opens the phone's weather app
+        assertEquals("weather", WeatherSignal.OPENS);
     }
 
     @Test
