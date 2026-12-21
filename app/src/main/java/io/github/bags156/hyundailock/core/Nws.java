@@ -11,9 +11,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The US National Weather Service (api.weather.gov): free, no account or key. Used as a backup
- * when Open-Meteo is unavailable. It reports real thermometer readings from the nearest
- * weather stations (usually an airport), roughly hourly.
+ * The US National Weather Service (api.weather.gov): free, no account or key. The first source:
+ * it reports real thermometer readings from the nearest weather stations (usually an airport),
+ * roughly hourly. Open-Meteo's estimate is the backup.
  */
 public final class Nws {
 

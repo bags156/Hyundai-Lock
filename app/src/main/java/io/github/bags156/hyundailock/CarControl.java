@@ -565,7 +565,7 @@ final class CarControl {
             }
             Schedule.Check check = schedule.check(outside);
             String reason = check.reason;
-            if (outside != null && source != null && !"Open-Meteo".equals(source)) {
+            if (outside != null && source != null && !"National Weather Service".equals(source)) {
                 reason += " (from " + source + ")";
             }
             if (outside == null && problem != null) {

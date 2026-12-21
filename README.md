@@ -10,7 +10,7 @@ An unofficial Android remote for **Hyundai Bluelink (US)**. It can lock, unlock,
 - **Status** shows whether the car is locked, whether the engine and climate are on, and whether a door, the trunk or the hood is open. **Refresh** reads Hyundai's last saved copy. **Wake car** asks the car itself, which is slower and limited by Hyundai. While you're signed in, the app also reads Hyundai's saved copy about once an hour in the background (one small request, batched by Android, never waking the car), so the status and its "Updated" time stay current.
 - **Remote start / climate**: 62–82 °F, 1–10 minutes, front defrost and heated features. Uses the right endpoint for gas and hybrid cars or EVs.
 - **"Lock car" Quick Settings tile** for one-tap locking from the notification shade. There's deliberately no unlock tile.
-- **On your home screen**: the [Launcher](https://github.com/bags156/Launcher)'s "Your apps" block shows whether the car is locked (or an auto-lock counting down), with a **Lock** button when it isn't, and the outside temperature at the place your climate schedules use. The app shares only those two rows, only with the launcher (checked by its package and signing key), and only on the phone. There's no unlock there either.
+- **On your home screen**: the [Launcher](https://github.com/bags156/Launcher)'s "Your apps" block shows whether the car is locked (or an auto-lock counting down), with a **Lock** button when it isn't, and the outside temperature at the place your climate schedules use (the nearest weather station's reading; tapping it opens your phone's weather app). The app shares only those two rows, only with the launcher (checked by its package and signing key), and only on the phone. There's no unlock there either.
 - **Schedules**, **Auto-lock** and **Walk-away lock** (below).
 
 ## Schedules
@@ -22,8 +22,8 @@ A schedule starts the car's climate at a time of day on chosen days. It can run 
 
 Both presets can be edited, and you can add custom schedules. You set a ZIP code or city once, and the app never uses your phone's location. At the set time, it gets the outside temperature for that place from the first source that answers:
 
-1. [Open-Meteo](https://open-meteo.com), free with no account or key. It's tried 3 times over about 30 seconds.
-2. The [National Weather Service](https://www.weather.gov/documentation/services-web-api), which gives the latest reading from the nearest weather station, usually an airport. It's tried twice.
+1. The [National Weather Service](https://www.weather.gov/documentation/services-web-api), which gives the latest real thermometer reading from the nearest weather station, usually an airport (readings over 2 hours old don't count). It's tried twice.
+2. [Open-Meteo](https://open-meteo.com)'s estimate, free with no account or key. It's tried 3 times over about 30 seconds.
 3. A reading the app fetched in the last hour.
 
 Only that place's coordinates are sent to these services.
@@ -78,7 +78,7 @@ To publish a release, change `version.txt` (e.g. `0.1.1`) and push to `main`. `.
 
 - Your MyHyundai email is stored in the app's private storage. Your password and PIN are encrypted there with an AES key held in the Android keystore. The access token is kept in memory only.
 - Backups and device-to-device transfer are disabled for the app's data. Signing out deletes the login and the key.
-- The only network destinations are `api.telematics.hyundaiusa.com` (Hyundai); `api.open-meteo.com` and `geocoding-api.open-meteo.com` for schedule temperatures and the location search; and `api.weather.gov` as the backup temperature source.
+- The only network destinations are `api.telematics.hyundaiusa.com` (Hyundai); `api.open-meteo.com` and `geocoding-api.open-meteo.com` for schedule temperatures and the location search; and `api.weather.gov` as the first temperature source.
 
 ## Build
 

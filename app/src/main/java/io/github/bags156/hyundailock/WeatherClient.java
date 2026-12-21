@@ -19,8 +19,9 @@ import io.github.bags156.hyundailock.core.TempLookup;
 import io.github.bags156.hyundailock.core.Weather;
 
 /**
- * Outside temperature for schedules. Open-Meteo first; if it's down, the National Weather
- * Service's nearest station; if both are down, a reading the app fetched in the last hour.
+ * Outside temperature. The National Weather Service's nearest station first (a real thermometer
+ * reading, usually from an airport, about hourly); if there's no recent reading, Open-Meteo's
+ * estimate; for schedules, if both are down, a reading the app fetched in the last hour.
  */
 final class WeatherClient {
 
@@ -31,31 +32,19 @@ final class WeatherClient {
     /** A saved reading this recent may decide a schedule when both services are down. */
     static final long RECENT_READING_MS = 60 * 60_000L;
 
-    /** Single quick Open-Meteo request, for the number shown on screen. */
+    /** The number shown on screen and in the launcher: a station reading, else Open-Meteo. */
     static double currentTemp(Weather.Place place) throws IOException, BluelinkException {
-        return openMeteo(place);
+        try {
+            return nationalWeatherService(place);
+        } catch (IOException | BluelinkException e) {
+            return openMeteo(place);
+        }
     }
 
     /** Everything a schedule tries before giving up. Blocking; takes up to about two minutes. */
     static TempLookup.Result lookupForSchedule(Weather.Place place, AppSettings settings)
             throws InterruptedException {
         List<TempLookup.Source> sources = new ArrayList<>();
-        sources.add(new TempLookup.Source() {
-            @Override
-            public String name() {
-                return "Open-Meteo";
-            }
-
-            @Override
-            public int attempts() {
-                return 3;
-            }
-
-            @Override
-            public double fetch() throws Exception {
-                return openMeteo(place);
-            }
-        });
         sources.add(new TempLookup.Source() {
             @Override
             public String name() {
@@ -70,6 +59,22 @@ final class WeatherClient {
             @Override
             public double fetch() throws Exception {
                 return nationalWeatherService(place);
+            }
+        });
+        sources.add(new TempLookup.Source() {
+            @Override
+            public String name() {
+                return "Open-Meteo";
+            }
+
+            @Override
+            public int attempts() {
+                return 3;
+            }
+
+            @Override
+            public double fetch() throws Exception {
+                return openMeteo(place);
             }
         });
         sources.add(new TempLookup.Source() {
@@ -114,13 +119,31 @@ final class WeatherClient {
         return temp;
     }
 
-    /** The newest reading from the nearest of a few stations that has a recent one. */
-    private static double nationalWeatherService(Weather.Place place) throws IOException, BluelinkException {
+    /** Nearby stations for the last place looked up; they don't move, so a day is plenty. */
+    private static String stationsFor;
+    private static List<String> stationsCache;
+    private static long stationsAt;
+    private static final long STATIONS_MS = 24 * 60 * 60_000L;
+
+    private static synchronized List<String> stations(Weather.Place place) throws IOException, BluelinkException {
+        String key = place.latitude + "," + place.longitude;
+        if (key.equals(stationsFor) && stationsCache != null && System.currentTimeMillis() - stationsAt < STATIONS_MS) {
+            return stationsCache;
+        }
         String stationsUrl = Nws.stationsUrl(get(Nws.pointsUrl(place.latitude, place.longitude), true));
         if (stationsUrl == null) {
             throw new BluelinkException("no stations for this location (US only)");
         }
-        List<String> stations = Nws.stationIds(get(stationsUrl, true));
+        List<String> found = Nws.stationIds(get(stationsUrl, true));
+        stationsFor = key;
+        stationsCache = found;
+        stationsAt = System.currentTimeMillis();
+        return found;
+    }
+
+    /** The newest reading from the nearest of a few stations that has a recent one. */
+    private static double nationalWeatherService(Weather.Place place) throws IOException, BluelinkException {
+        List<String> stations = stations(place);
         long now = System.currentTimeMillis();
         for (int i = 0; i < stations.size() && i < 3; i++) {
             Nws.Observation reading = Nws.observation(get(Nws.latestObservationUrl(stations.get(i)), true));
